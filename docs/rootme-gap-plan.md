@@ -255,6 +255,8 @@ R3 的共同点：它们都能写成「读位/读数字 → 拼字节 → 验可
 | 反例集误报 | 1（`plain.txt`） | **0** | 0 |
 | 每个文件至少一条可执行下一步 | 否 | 是 | 是 |
 
+本轮成果已发布：<https://github.com/Fiagainster/StethoScan/releases/tag/v0.5.0>（仓库 <https://github.com/Fiagainster/StethoScan>）。
+
 ---
 
 ## 7. 需要拍板 / 已拍板

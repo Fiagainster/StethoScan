@@ -17,6 +17,8 @@
 
 ## 快速开始
 
+> 发行版：<https://github.com/Fiagainster/StethoScan/releases>（`StethoScan-0.5.0-win64.zip`，含 GUI + CLI + 规则表）
+
 双击 `StethoScan.exe`，把文件拖进窗口。
 
 也支持命令行：
@@ -310,8 +312,8 @@ cargo build --release
 
 产物：
 
-- `target\release\StethoScan.exe` —— GUI，无控制台窗口，约 3.8 MB
-- `target\release\stethoscan-cli.exe` —— 命令行，约 1.1 MB
+- `target\release\StethoScan.exe` —— GUI，无控制台窗口，约 4.2 MB
+- `target\release\stethoscan-cli.exe` —— 命令行，约 1.7 MB
 
 工程结构：
 
