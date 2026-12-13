@@ -13,6 +13,7 @@
   - 负例：真实照片、DOCX（zip 套 XML）、随机二进制、干净 PNG
 """
 import io
+import math
 import os
 import random
 import sys
@@ -153,7 +154,10 @@ def main():
     Image.fromarray(a, "RGB").save(png)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("secret.txt", "hidden in trailing zip\n")
+        z.writestr(
+            zipfile.ZipInfo("secret.txt", date_time=(2026, 1, 1, 0, 0, 0)),
+            "hidden in trailing zip\n",
+        )
     with open(png, "ab") as f:
         f.write(buf.getvalue())
 
@@ -165,18 +169,99 @@ def main():
     docx = os.path.join(OUT, "neg_doc.docx")
     with zipfile.ZipFile(docx, "w") as z:
         z.writestr(
-            "[Content_Types].xml",
+            zipfile.ZipInfo("[Content_Types].xml", date_time=(2026, 1, 1, 0, 0, 0)),
             '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
         )
         z.writestr(
-            "word/document.xml",
+            zipfile.ZipInfo("word/document.xml", date_time=(2026, 1, 1, 0, 0, 0)),
             '<?xml version="1.0"?><w:document xmlns:w="x"><w:body><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:body></w:document>',
         )
     # 负例 3：随机二进制
     with open(os.path.join(OUT, "neg_random.bin"), "wb") as f:
-        f.write(os.urandom(30000))
+        f.write(random.Random(99).randbytes(30000))
     # 负例 4：干净 PNG
     Image.fromarray(base_img(seed=12), "RGB").save(os.path.join(OUT, "neg_clean.png"))
+
+    # 5. 音频：摩斯 / DTMF / 单音负例
+    make_wav(os.path.join(OUT, "morse.wav"), morse_samples("SOS TEST", 8000), 8000)
+    make_wav(os.path.join(OUT, "dtmf.wav"), dtmf_samples("1234567890", 8000), 8000)
+    make_wav(os.path.join(OUT, "neg_tone.wav"), sine(440.0, 1500.0, 8000, 0.5), 8000)
+
+
+def sine(freq, ms, sr, amp=0.5):
+    n = int(sr * ms / 1000.0)
+    return [amp * math.sin(2 * math.pi * freq * i / sr) for i in range(n)]
+
+
+def silence(ms, sr):
+    return [0.0] * int(sr * ms / 1000.0)
+
+
+def make_wav(path, samples, sr):
+    import struct
+
+    data = b"".join(struct.pack("<h", max(-32768, min(32767, int(v * 32767)))) for v in samples)
+    with open(path, "wb") as f:
+        f.write(b"RIFF")
+        f.write(struct.pack("<I", 36 + len(data)))
+        f.write(b"WAVEfmt ")
+        f.write(struct.pack("<IHHIIHH", 16, 1, 1, sr, sr * 2, 2, 16))
+        f.write(b"data")
+        f.write(struct.pack("<I", len(data)))
+        f.write(data)
+
+
+MORSE_CODE = {
+    "A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".", "F": "..-.",
+    "G": "--.", "H": "....", "I": "..", "J": ".---", "K": "-.-", "L": ".-..",
+    "M": "--", "N": "-.", "O": "---", "P": ".--.", "Q": "--.-", "R": ".-.",
+    "S": "...", "T": "-", "U": "..-", "V": "...-", "W": ".--", "X": "-..-",
+    "Y": "-.--", "Z": "--..", "0": "-----", "1": ".----", "2": "..---",
+    "3": "...--", "4": "....-", "5": ".....", "6": "-....", "7": "--...",
+    "8": "---..", "9": "----.",
+}
+
+
+def morse_samples(text, sr, dot_ms=60.0, freq=700.0):
+    out = []
+    words = text.split()
+    for wi, word in enumerate(words):
+        for ci, ch in enumerate(word):
+            code = MORSE_CODE.get(ch.upper())
+            if not code:
+                continue
+            for si, sym in enumerate(code):
+                dur = dot_ms if sym == "." else dot_ms * 3
+                out += sine(freq, dur, sr, 0.6)
+                if si + 1 < len(code):
+                    out += silence(dot_ms, sr)
+            if ci + 1 < len(word):
+                out += silence(dot_ms * 3, sr)
+        if wi + 1 < len(words):
+            out += silence(dot_ms * 7, sr)
+    out += silence(200, sr)
+    return out
+
+
+DTMF_FREQ = {
+    "1": (697, 1209), "2": (697, 1336), "3": (697, 1477),
+    "4": (770, 1209), "5": (770, 1336), "6": (770, 1477),
+    "7": (852, 1209), "8": (852, 1336), "9": (852, 1477),
+    "*": (941, 1209), "0": (941, 1336), "#": (941, 1477),
+}
+
+
+def dtmf_samples(digits, sr):
+    out = []
+    for d in digits:
+        r, c = DTMF_FREQ[d]
+        n = int(sr * 0.08)
+        out += [
+            0.35 * math.sin(2 * math.pi * r * i / sr) + 0.35 * math.sin(2 * math.pi * c * i / sr)
+            for i in range(n)
+        ]
+        out += silence(40, sr)
+    return out
 
 
 if __name__ == "__main__":

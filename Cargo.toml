@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/stetho-core", "crates/stetho-cli", "crates/stetho-gui"]
 
 [workspace.package]
-version = "0.5.1"
+version = "0.6.0"
 edition = "2021"
 authors = ["Fiagainster"]
 license = "MIT"

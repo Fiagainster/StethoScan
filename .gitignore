@@ -16,3 +16,7 @@ bench/case_bitcoinpay/18394.rar
 .workbuddy/
 *.tmp
 *.bak
+
+# Python
+__pycache__/
+*.pyc

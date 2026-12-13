@@ -68,6 +68,8 @@ pub const PROBES: &[ProbeSpec] = &[
     ProbeSpec { exts: &["png"], gate: Gate::Always, run: adapters::png },
     ProbeSpec { exts: &["png", "jpg", "tiff", "webp"], gate: Gate::Always, run: adapters::meta },
     ProbeSpec { exts: &["jpg"], gate: Gate::Always, run: adapters::jpeg },
+    // 频域：DCT 系数卡方（JSteg 类）
+    ProbeSpec { exts: &["jpg"], gate: Gate::Always, run: adapters::jpeg_dct },
     ProbeSpec { exts: &["gif"], gate: Gate::Always, run: adapters::gif },
     ProbeSpec { exts: &["wav"], gate: Gate::Always, run: adapters::wav },
     ProbeSpec { exts: &["mp3"], gate: Gate::Always, run: adapters::mp3 },
@@ -95,6 +97,12 @@ pub const PROBES: &[ProbeSpec] = &[
     },
     // ── L5 文本层 ──
     ProbeSpec { exts: &[], gate: Gate::TextLike, run: adapters::text },
+    // 音频信号：摩斯 / DTMF（能直接给出明文的少数几种）
+    ProbeSpec {
+        exts: &["wav", "mp3", "flac", "ogg", "m4a", "aiff", "mp4", "avi", "mkv"],
+        gate: Gate::Always,
+        run: adapters::audio_signal,
+    },
     // 形状解码：Multi-Tap / 数字→ASCII / 4 字符→2 字节
     ProbeSpec { exts: &[], gate: Gate::TextLike, run: adapters::shapes },
     // 文本结构画像：表格/日志里某一列的分布异常
@@ -135,6 +143,7 @@ mod adapters {
     plain!(png, probes::l1_png::run);
     plain!(meta, probes::meta::run);
     plain!(jpeg, probes::l1_jpeg::run);
+    plain!(jpeg_dct, probes::jpeg_dct::run);
     plain!(gif, probes::l1_media::run_gif);
     plain!(wav, probes::l1_media::run_wav);
     plain!(mp3, probes::l1_media::run_mp3);
@@ -147,6 +156,7 @@ mod adapters {
     plain!(binary, probes::binary::run);
     plain!(printer, probes::printer::run);
     plain!(audio, probes::l3_audio::run);
+    plain!(audio_signal, probes::audio_signal::run);
     plain!(text, probes::l5_text::run);
     plain!(shapes, probes::l5_shapes::run);
     plain!(fields, probes::l5_fields::run);

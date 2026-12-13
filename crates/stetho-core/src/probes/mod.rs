@@ -1,11 +1,13 @@
 pub mod extract;
 pub mod anomaly;
+pub mod audio_signal;
 pub mod binary;
 pub mod generic;
 pub mod l0_file;
 pub mod l1_archive;
 pub mod l1_docs;
 pub mod l1_jpeg;
+pub mod jpeg_dct;
 pub mod l1_media;
 pub mod l1_png;
 pub mod l2_pixel;

@@ -26,5 +26,10 @@
     "file": "neg_random.bin",
     "forbid": ["img.lsb_hit0", "text.field_anomaly", "file.embedded_sig"],
     "note": "随机二进制"
-  }
+  },
+  { "file": "jpeg_jsteg.jpg", "must": ["jpeg.dct_chisq"], "note": "构造的 JSteg 系数 LSB 替换" },
+  { "file": "jpeg_natural.jpg", "forbid": ["jpeg.dct_chisq", "jpeg.dct_chisq_weak"], "note": "同结构但系数自然" },
+  { "file": "morse.wav", "must": ["audio.morse"], "note": "摩斯 SOS TEST" },
+  { "file": "dtmf.wav", "must": ["audio.dtmf"], "note": "DTMF 1234567890" },
+  { "file": "neg_tone.wav", "forbid": ["audio.morse", "audio.dtmf"], "note": "单音负例" }
 ]
