@@ -5,7 +5,7 @@ fn usage() {
     eprintln!(
         "StethoScan —— 隐写前置分诊\n\n\
          用法:\n  \
-         stethoscan-cli <文件|目录> [--md 输出.md] [--json 输出.json] [--hint \"题面原文\"] [--quiet]\n  \
+         stethoscan-cli <文件|目录> [--md 输出.md] [--json 输出.json] [--quiet]\n  \
          stethoscan-cli <文件|目录> --derive [--outdir 目录]   生成位平面/频谱/倒放等派生视图\n  \
          stethoscan-cli --tools [--probe]      查看外部工具状态；--probe 逐个自检\n\n\
          只做检测与指路：不提取、不解码、不爆破。"
@@ -56,7 +56,6 @@ fn main() {
     let mut with_probe = false;
     let mut derive_mode = false;
     let mut outdir: Option<PathBuf> = None;
-    let mut hint_text: Option<String> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -77,10 +76,6 @@ fn main() {
             "--tools" => tools_mode = true,
             "--probe" => with_probe = true,
             "--derive" => derive_mode = true,
-            "--hint" => {
-                i += 1;
-                hint_text = args.get(i).cloned();
-            }
             a => {
                 if target.is_none() {
                     target = Some(PathBuf::from(a));
@@ -122,11 +117,7 @@ fn main() {
 
     let mut reports = Vec::new();
     for f in &files {
-        let r = match &hint_text {
-            Some(h) => stetho_core::analyze_with_hint(f, h),
-            None => analyze(f),
-        };
-        match r {
+        match analyze(f) {
             Ok(r) => reports.push(r),
             Err(e) => eprintln!("分析失败 {}：{}", f.display(), e),
         }

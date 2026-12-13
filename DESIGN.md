@@ -21,10 +21,14 @@
 > 探针之间不推理、提示进不来。据此新增：`meta.rs`（自写 TIFF/IFD，GPS）、`binary.rs`（ELF/PE +
 > steg86 方向）、`anomaly.rs`（异常雷达 + 无条件位平面预览）、`descend.rs`（归档下钻）、
 > `infer.rs`（证据串联）、`l4_mp4cov.rs`（mdat 无主区间）、`l5_shapes.rs` / `l5_fields.rs`（文本
-> 形状与列分布）、`printer.rs`（MIC 黄点）、`hint.rs` + `rules/hints_kb.toml`（题面提示 → 算法）、
-> `derive.rs`（位平面/频谱/倒放派生视图）。**设计原则补一条：异常发现优先于算法匹配** —— 隐写
+> 形状与列分布）、`printer.rs`（MIC 黄点）、`derive.rs`（位平面/频谱/倒放派生视图）。**设计原则补一条：异常发现优先于算法匹配** —— 隐写
 > 手法无穷，工具的第一职责是「指出哪里不对劲」，而不是「认得出是哪个算法」。评测基线见
 > `docs/rootme-gap-plan.md`，回归入口 `bench/rootme/run.ps1`。
+>
+> **v0.5.1 删掉了题面提示层**：它只是 20 条词表的子串匹配，换个说法就漏、凑巧两个词就误报，
+> 还会用关键词命中去写「已排除」。题面信息不该由词表代替人判断，工具只吃文件。同时按泛化审计
+> 修了 5 处（短载荷 LSB 门槛、正文误判 base64、DOCX 内嵌签名、APNG 毫秒口径、平滑图误报异常），
+> 并新增 `bench/generalize/` 作为防过拟合回归。
 
 ---
 

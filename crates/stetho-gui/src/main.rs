@@ -83,8 +83,6 @@ enum Ev {
     Copy(String),
     Open(String),
     Settings,
-    /// 题面提示改过，带提示重跑
-    Rehint,
     /// 生成位平面 / 频谱 / 倒放等派生视图
     Derive,
 }
@@ -98,8 +96,6 @@ struct App {
     registry: Registry,
     last_file: Option<PathBuf>,
     show_excluded: bool,
-    /// 题面提示（可选）：把题目描述粘进来，工具会按关键词给算法候选
-    hint: String,
     // ── 设置面板 ──
     show_settings: bool,
     draft: Vec<Tool>,
@@ -123,7 +119,6 @@ impl App {
             registry: Registry::load(),
             last_file: None,
             show_excluded: false,
-            hint: String::new(),
             show_settings: false,
             draft: Vec::new(),
             path_edit: Vec::new(),
@@ -155,13 +150,8 @@ impl App {
         let (tx, rx) = channel();
         self.pending = Some(rx);
         let c = ctx.clone();
-        let hint = self.hint.trim().to_string();
         std::thread::spawn(move || {
-            let r = if hint.is_empty() {
-                analyze(&path)
-            } else {
-                stetho_core::analyze_with_hint(&path, &hint)
-            };
+            let r = analyze(&path);
             let _ = tx.send(r);
             c.request_repaint();
         });
@@ -242,11 +232,6 @@ impl App {
                 self.status = "已复制".into();
             }
             Ev::Settings => self.open_settings(),
-            Ev::Rehint => {
-                if let Some(p) = self.last_file.clone() {
-                    self.start(p, ctx);
-                }
-            }
             Ev::Derive => {
                 if let Some(p) = self.last_file.clone() {
                     let dir = stetho_core::derive::default_outdir(&p);
@@ -398,7 +383,6 @@ impl App {
             .unwrap_or_else(|| "未选择文件".to_string());
         let has_report = self.report.is_some();
         let status = self.status.clone();
-        let mut want_rehint = false;
         let frame = egui::Frame::none()
             .fill(BG)
             .inner_margin(egui::Margin {
@@ -425,21 +409,6 @@ impl App {
                     ui.label(egui::RichText::new("·").size(12.0).color(HAIR));
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new(name).size(13.0).color(T1));
-                    ui.add_space(10.0);
-
-                    // 题面提示：隐写题的关键信息常常不在文件里，而在题目描述里
-                    let te = ui.add(
-                        egui::TextEdit::singleline(&mut self.hint)
-                            .hint_text("题面提示（可选，回车重跑）")
-                            .desired_width(300.0)
-                            .font(egui::FontId::proportional(12.0)),
-                    );
-                    if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        want_rehint = true;
-                    }
-                    if !self.hint.trim().is_empty() && link(ui, "重跑", T3).clicked() {
-                        want_rehint = true;
-                    }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if link(ui, "打开", T2).clicked() {
@@ -467,9 +436,6 @@ impl App {
                     });
                 });
             });
-        if want_rehint {
-            evs.push(Ev::Rehint);
-        }
     }
 
     fn drop_panel(&self, ctx: &egui::Context) {

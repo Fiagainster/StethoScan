@@ -607,6 +607,12 @@ fn max_layers() -> usize {
 /// 整段 base64 的嵌套层数；`None` 表示整个文件不是一段规范 base64。
 /// 只数层数，不返回任何解码内容——这是分诊该给的东西。
 fn b64_layers(text: &str) -> Option<usize> {
+    // 正文里带「词间空格」的行不可能是整文件 base64：
+    // base64 只会整行折行，不会在词之间留空格。否则一段普通英文去掉空白后
+    // 全是字母数字，会被误判成「整个文件是一段 base64」。
+    if text.lines().any(|l| l.trim().contains(' ')) {
+        return None;
+    }
     let t = strip_ws(text.as_bytes());
     if t.len() < 16 || t.len() % 4 != 0 || !only_b64(&t) {
         return None;

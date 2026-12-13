@@ -190,9 +190,17 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
     // 5. 内嵌签名（offset 0 是文件自己，不算内嵌）
     let limit = if d.len() > 64 << 20 { 24 } else { 48 };
     let cut = trailing_start.unwrap_or(usize::MAX);
+    // ZIP 容器里的每个条目本身就以 PK\x03\x04 开头：这些偏移是「正常条目」，不是内嵌文件。
+    // 不排掉的话，任何 docx/xlsx/普通 zip 都会被报成「扫到内嵌 ZIP 签名」。
+    let zip_locals: Vec<usize> = if ctx.fmt_ext == "zip" {
+        crate::descend::zip_local_offsets(d)
+    } else {
+        Vec::new()
+    };
     let mut emb: Vec<(usize, &str, usize)> = util::find_embedded(d, limit)
         .into_iter()
         .filter(|(o, _, _)| *o != 0 && *o < cut)
+        .filter(|(o, name, _)| !(zip_locals.contains(o) && matches!(*name, "ZIP" | "ZIP(spanned)")))
         .collect();
     emb.truncate(24);
     if !emb.is_empty() {

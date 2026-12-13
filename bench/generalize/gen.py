@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""生成一批「不在 Root-Me 语料里」的合成样本，用来检验工具是不是只对那 20 个文件有效。
+
+每个生成器都按公开算法的**一般形式**实现，参数（尺寸、文本、通道、n、偏移）故意和语料不同：
+  - LSB：320×240、随便一段口令、RGB 三通道
+  - LSB 偏移：前 200 个像素不写，载荷从中间开始（已知的盲扫起点限制，用来量化）
+  - EMD n=2 / n=3：另一段文本、另一种组大小
+  - APNG：5 帧延迟 = HELLO 的 ASCII
+  - EXIF GPS：用 exiftool 写一组巴黎坐标
+  - Whitespace：行尾空白组成的变长程序（bit 不整除 8）
+  - 字段编码：3000 行、id 只有 50 种 AA99
+  - 尾随 ZIP：PNG 后面挂一个真 zip
+  - 负例：真实照片、DOCX（zip 套 XML）、随机二进制、干净 PNG
+"""
+import io
+import os
+import random
+import sys
+import zipfile
+
+import numpy as np
+from PIL import Image
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
+
+
+def base_img(w=320, h=240, seed=1):
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w]
+    r = (60 + 150 * x / w).astype(np.int16)
+    g = (80 + 120 * y / h).astype(np.int16)
+    b = (100 + 80 * (x + y) / (w + h)).astype(np.int16)
+    a = np.stack([r, g, b], -1) + rng.integers(-4, 5, (h, w, 3))
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def save(a, name):
+    Image.fromarray(a, "RGB").save(os.path.join(OUT, name))
+
+
+def emb_lsb(a, payload, offset_px=0):
+    bits = "".join(f"{b:08b}" for b in payload)
+    flat = a.reshape(-1, 3)
+    i = 0
+    for bit in bits:
+        px = offset_px + i // 3
+        if px >= len(flat):
+            break
+        c = i % 3
+        flat[px][c] = (flat[px][c] & 0xFE) | int(bit)
+        i += 1
+    return a
+
+
+def emb_emd(a, payload, n=2):
+    m = 2 * n + 1
+    k = 3
+    digits = []
+    for b in payload:
+        v = b
+        ds = []
+        for _ in range(k):
+            ds.append(v % m)
+            v //= m
+        digits.extend(reversed(ds))
+    h, w = a.shape[:2]
+    di = 0
+    inv = pow(n, -1, m)  # n 在模 m 下可逆（gcd(n, 2n+1)=1）
+    for y in range(h):
+        x = 0
+        while x + n <= w and di < len(digits):
+            g = [int(a[y, x + i, 0]) for i in range(n)]
+            f = sum((i + 1) * g[i] for i in range(n)) % m
+            t = ((digits[di] - f) * inv) % m
+            val = g[-1] + t
+            if val > 255:
+                val = g[-1] - (m - t)
+            a[y, x + n - 1, 0] = max(0, min(255, val))
+            di += 1
+            x += n
+    return a
+
+
+def make_apng(path, msgs=b"HELLO"):
+    frames = []
+    for i in range(len(msgs)):
+        a = base_img(64, 64, seed=10 + i)
+        frames.append(Image.fromarray(a, "RGB"))
+    frames[0].save(
+        path,
+        save_all=True,
+        append_images=frames[1:],
+        duration=[int(c) for c in msgs],
+        loop=0,
+    )
+
+
+def main():
+    random.seed(7)
+    os.makedirs(OUT, exist_ok=True)
+
+    # 1. 标准 LSB（文本）
+    a = base_img(seed=2)
+    save(emb_lsb(a.copy(), b"GENERIC_LSB_SAMPLE_2026"), "lsb_text.png")
+
+    # 2. LSB 但载荷不从第 0 个像素开始
+    a = base_img(seed=3)
+    save(emb_lsb(a.copy(), b"OFFSET_LSB_SAMPLE", offset_px=200), "lsb_offset200.png")
+
+    # 3. EMD n=2
+    a = base_img(400, 300, seed=4)
+    save(emb_emd(a.copy(), b"EMD n2 generic sample text!", n=2), "emd_n2.png")
+
+    # 4. EMD n=3
+    a = base_img(400, 300, seed=5)
+    save(emb_emd(a.copy(), b"EMD n3 generic sample text!", n=3), "emd_n3.png")
+
+    # 5. APNG：帧延迟里放 HELLO
+    make_apng(os.path.join(OUT, "apng_hello.png"))
+
+    # 6. EXIF GPS（用 exiftool 写）
+    a = base_img(seed=6)
+    jpg = os.path.join(OUT, "exif_gps.jpg")
+    Image.fromarray(a, "RGB").save(jpg, quality=90)
+    os.system(
+        f'exiftool -q -overwrite_original -GPSLatitude=48.8584 -GPSLatitudeRef=N '
+        f'-GPSLongitude=2.2945 -GPSLongitudeRef=E -Software=GenericCam "{jpg}"'
+    )
+
+    # 7. Whitespace 程序（行尾空白，bit 不整除 8）
+    lines = []
+    total = 0
+    for i in range(60):
+        nbits = 3 + (i % 4)  # 3..6
+        bits = [random.randint(0, 1) for _ in range(nbits)]
+        tail = "".join("\t" if b else " " for b in bits)
+        lines.append(f"line {i:02d} of a poem that is cover text{tail}")
+        total += nbits
+    if total % 8 == 0:
+        lines[-1] += " "
+        total += 1
+    with open(os.path.join(OUT, "whitespace.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+    # 8. 字段编码：3000 行、id 只有 50 种 AA99
+    with open(os.path.join(OUT, "fields.csv"), "w", encoding="utf-8") as f:
+        for i in range(3000):
+            f.write(f'id="AA{i % 50:02}", city="City {i % 700}", tmp="{i % 30}"\n')
+
+    # 9. 尾随 ZIP
+    a = base_img(seed=9)
+    png = os.path.join(OUT, "tail_zip.png")
+    Image.fromarray(a, "RGB").save(png)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("secret.txt", "hidden in trailing zip\n")
+    with open(png, "ab") as f:
+        f.write(buf.getvalue())
+
+    # 负例 1：干净照片
+    Image.fromarray(base_img(800, 600, seed=11), "RGB").save(
+        os.path.join(OUT, "neg_photo.jpg"), quality=88
+    )
+    # 负例 2：DOCX（zip 套 xml）
+    docx = os.path.join(OUT, "neg_doc.docx")
+    with zipfile.ZipFile(docx, "w") as z:
+        z.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+        )
+        z.writestr(
+            "word/document.xml",
+            '<?xml version="1.0"?><w:document xmlns:w="x"><w:body><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:body></w:document>',
+        )
+    # 负例 3：随机二进制
+    with open(os.path.join(OUT, "neg_random.bin"), "wb") as f:
+        f.write(os.urandom(30000))
+    # 负例 4：干净 PNG
+    Image.fromarray(base_img(seed=12), "RGB").save(os.path.join(OUT, "neg_clean.png"))
+
+
+if __name__ == "__main__":
+    main()

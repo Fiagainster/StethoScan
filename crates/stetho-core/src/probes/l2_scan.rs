@@ -68,6 +68,7 @@ fn classify(b: &[u8]) -> Option<Kind> {
     // 文本判定：看「可打印前缀」有多长。
     // 短前缀（长度前缀型载荷，如 "16:TFdmMDdyc01iaUE2" 后面紧跟密文）也要能认出来，
     // 但要求前缀之后紧接 0x00 / 0xFF 填充，避免随机比特凑出十几个可打印字节就误报。
+    // 门槛 20：随机字节里连续 20 个可打印的概率约 1e-6，24 字节的短口令能过。
     let mut run = 0usize;
     while run < b.len() && util::is_printable(b[run]) {
         run += 1;
@@ -76,7 +77,7 @@ fn classify(b: &[u8]) -> Option<Kind> {
         let letters = b[..run].iter().filter(|c| c.is_ascii_alphabetic()).count();
         let uniq = b[..run].iter().collect::<std::collections::HashSet<_>>().len();
         let padded = run >= b.len() || b[run] == 0x00 || b[run] == 0xFF;
-        if letters >= 8 && uniq >= 6 && (run >= 32 || padded) {
+        if letters >= 8 && uniq >= 6 && (run >= 20 || padded) {
             return Some(Kind::Text);
         }
     }

@@ -224,7 +224,7 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
             best = Some((i, score, mask));
         }
     }
-    let Some((i, score, mask)) = best else { return out };
+    let Some((i, _score, mask)) = best else { return out };
     let c = &cols[i];
 
     // 能不能直接按「4 字符 → 2 字节」解出东西？

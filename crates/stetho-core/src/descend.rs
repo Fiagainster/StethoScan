@@ -73,6 +73,11 @@ fn zip_members(d: &[u8]) -> Vec<Member> {
     out
 }
 
+/// ZIP 里各个条目的本地头偏移（给 L0 排除「正常条目被当成内嵌文件」用）
+pub fn zip_local_offsets(d: &[u8]) -> Vec<usize> {
+    zip_members(d).iter().map(|m| m.local_off).collect()
+}
+
 /// 名字是否安全（不允许跳出输出目录）
 fn safe_name(name: &str) -> bool {
     if name.is_empty() || name.contains("..") || name.starts_with('/') || name.starts_with('\\') {
@@ -294,7 +299,7 @@ pub fn run(ctx: &FileCtx, depth: u8) -> (Vec<Child>, Vec<Finding>) {
     let mut names = Vec::new();
     for (name, p, size) in staged {
         let mut child = Child { name: name.clone(), size, report: None };
-        match crate::analyze_at(&p, depth + 1, None) {
+        match crate::analyze_at(&p, depth + 1) {
             Ok(r) => {
                 if let Some(top) = r.findings.first() {
                     names.push(format!("{} → {}", name, top.title));

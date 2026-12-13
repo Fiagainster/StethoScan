@@ -11,7 +11,7 @@
 - 面向 CTF 与取证练习里「下载到一个文件、不知道从哪下手」的那十几秒。
 
 实测口径：Root-Me 隐写术 24 个考点、20 个可拿到样本的题，工具对其中 **22 个文件级判定项给出 20 个正确方向**，
-误导 0 次、反例集误报 0 次（`bench/rootme/`，可复现）。
+误导 0 次、反例集误报 0 次（`bench/rootme/`，可复现）；另有一组 12 个自造样本的泛化自测（`bench/generalize/`）。
 
 ---
 
@@ -30,8 +30,6 @@ StethoScan.exe D:\samples\ch16.jpg    :: 打开即分析
 
 stethoscan-cli.exe ch16.jpg                :: 终端里看（无 GUI）
 stethoscan-cli.exe ch16.jpg --md out.md    :: 顺便存一份 Markdown
-stethoscan-cli.exe ch16.jpg --hint "像素组大小为 2，892 个字符，没有使用密钥"
-                                           :: 带题面提示分析（提示 → 算法候选 + 容量反推）
 stethoscan-cli.exe ch16.jpg --derive       :: 生成位平面 / 频谱图 / 倒放·减速音频
 stethoscan-cli.exe D:\samples\             :: 整个目录批量（带汇总表）
 stethoscan-cli.exe --tools                 :: 看外部工具状态与解析到的路径
@@ -78,17 +76,18 @@ stethoscan-cli.exe --tools --probe         :: 再逐个跑一遍自检（推荐�
 
 ---
 
-## 题面提示也是输入
+## 泛化自测：不只有那 20 个样本
 
-很多题的决定性信息不在文件里，而在题面一句话里：「像素组大小为 2」「加密过程中没有使用密钥」
-「只是一个时间问题」「三元深奥语言」。顶栏那个输入框（或 `--hint`）就是喂这个的：
+`bench/generalize/` 是一组**和 Root-Me 语料无关**的合成样本（脚本生成，可复现）：
+标准 LSB、EMD n=2/3、APNG 毫秒口径、exiftool 写入的 GPS、Whitespace、字段编码、尾随 ZIP，
+外加干净照片 / DOCX / 随机二进制三个负例。
 
+```bat
+pwsh -File bench\generalize\run.ps1
 ```
-stethoscan-cli ch26.png --hint "像素组大小为 2；隐藏消息的大小为 892 个字符；按 x 轴分组；没有使用密钥"
-```
 
-输出会多出两条：`hint.match`（按关键词命中 EMD，列出命中了哪几个词）和 `hint.capacity`
-（按图片尺寸反推哪些算法装得下 892 字节）。规则表在 `rules/hints_kb.toml`，加一条不用重新编译。
+算法用例故意换尺寸、换文本、换参数；负例要求「一条算法/异常都不许报」。当前 **12 / 12** 通过。
+这一组是专门用来防过拟合的：如果哪天某个阈值只对某道题有效，这里会先红。
 
 ---
 
@@ -108,7 +107,6 @@ stethoscan-cli ch26.png --hint "像素组大小为 2；隐藏消息的大小为 
 | L4 视频 | atom 树、轨道、**mdat 里没有被 sample table 引用的区间**（+ stco 整体平移） | 整文件当加密卷宿主 |
 | L5 文本 | 零宽字符、全角字母、西里尔同形字、HTML 大小写比特流、行尾空白（**判 Whitespace 程序 / SNOW**）、base64 形状、**表格某一列的分布异常 → 4 字符→2 字节**、Multi-Tap、数字→ASCII | 文本夹带、字段编码 |
 | L6 二进制 | ELF/PE 架构与 `.text` 定位；指令级隐写（steg86 / hydan）方向与版本坑 | 二进制隐写 |
-| L6 提示 | `--hint "题面原文"` → 规则表命中算法候选 + 按图片尺寸反推容量 | 「像素组大小为 2」「892 个字符」 |
 
 上限：单文件超过 160 MB 自动降级，只跑结构层，不逐像素。
 
@@ -321,7 +319,6 @@ cargo build --release
 crates/
   stetho-core/   检测库，不依赖任何 UI
     src/rules.rs         规则加载：阈值 + 文案，外部文件优先
-    src/hint.rs          题面提示 → 算法候选 + 容量反推（规则在 rules/hints_kb.toml）
     src/descend.rs       归档下钻（ZIP 自己解，7z/RAR 走外部 7z）
     src/infer.rs         证据串联（假头 + 内嵌真文件 → 密文区间）
     src/derive.rs        派生视图（位平面 / 频谱 / 倒放·减速）

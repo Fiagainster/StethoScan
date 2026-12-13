@@ -6,7 +6,6 @@
 pub mod ctx;
 pub mod derive;
 pub mod descend;
-pub mod hint;
 pub mod infer;
 pub mod model;
 pub mod probes;
@@ -31,15 +30,10 @@ pub fn degrade_bytes() -> u64 {
 
 /// 单文件分析入口。归档会向下钻一层（ZIP 自己解，7z/RAR 走外部 7z）。
 pub fn analyze(path: &Path) -> Result<Report, String> {
-    analyze_at(path, 0, None)
+    analyze_at(path, 0)
 }
 
-/// 带题面提示的分析：`stethoscan-cli file --hint "题面原文"`
-pub fn analyze_with_hint(path: &Path, hint: &str) -> Result<Report, String> {
-    analyze_at(path, 0, Some(hint))
-}
-
-pub(crate) fn analyze_at(path: &Path, depth: u8, hint: Option<&str>) -> Result<Report, String> {
+pub(crate) fn analyze_at(path: &Path, depth: u8) -> Result<Report, String> {
     let t0 = Instant::now();
     let mut ctx = FileCtx::open(path).map_err(|e| format!("打不开文件：{}", e))?;
     let mut rep = Report::new(path);
@@ -105,11 +99,6 @@ pub(crate) fn analyze_at(path: &Path, depth: u8, hint: Option<&str>) -> Result<R
                 *cmd = reg.rewrite_command(cmd);
             }
         }
-    }
-
-    // 提示驱动：题面里的一句话 → 算法候选 + 容量反推
-    if let Some(h) = hint {
-        hint::apply(&ctx, h, &mut findings, &mut exclusions);
     }
 
     // 推理层：把两组证据连成一句人话（假头 + 内嵌真文件 → 中间是裸密文）

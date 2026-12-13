@@ -120,11 +120,31 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
     if let Some(a) = parse::png_apng(d) {
         if !a.frames.is_empty() {
             let delays: Vec<u16> = a.frames.iter().map(|f| f.delay_num).collect();
+            // 两种读法都要试：
+            //   · 直接读 delay_num —— 有些题就是拿分子当数字（分母固定为 10）
+            //   · 换算成毫秒 delay_num/delay_den*1000 —— 正常 APNG 写的是 72ms = 9/125，
+            //     分子只有 9，但「毫秒」才是 72。Pillow 这类编码器就是这么约分后写进去的。
+            let ms: Vec<u32> = a
+                .frames
+                .iter()
+                .map(|f| {
+                    if f.delay_den > 0 {
+                        (f.delay_num as u32 * 1000 + f.delay_den as u32 / 2) / f.delay_den as u32
+                    } else {
+                        f.delay_num as u32
+                    }
+                })
+                .collect();
             let printable = delays.iter().filter(|&&n| (32..=126).contains(&n)).count();
             let all_print = printable == delays.len() && delays.len() >= 4;
+            let ms_print = ms.len() >= 4 && ms.iter().all(|&v| (32..=126).contains(&v));
             let ascii: String = delays
                 .iter()
                 .map(|&n| if (32..=126).contains(&n) { n as u8 as char } else { '·' })
+                .collect();
+            let ascii_ms: String = ms
+                .iter()
+                .map(|&v| if (32..=126).contains(&v) { v as u8 as char } else { '·' })
                 .collect();
             let denses = {
                 let mut s: Vec<u16> = delays.iter().copied().filter(|&n| n > 0).collect();
@@ -132,20 +152,27 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
                 s.dedup();
                 s.len()
             };
-            let mut f = if all_print {
+            let (hit_ascii, unit, text) = if all_print {
+                (true, "延迟分子", ascii.clone())
+            } else if ms_print {
+                (true, "延迟换算成毫秒", ascii_ms.clone())
+            } else {
+                (false, "", String::new())
+            };
+            let mut f = if hit_ascii {
                 Finding::new(
                     "png.apng_delay_ascii",
                     "L1",
                     Bucket::Tool,
                     Severity::Critical,
                     0.95,
-                    format!("APNG 帧延迟正好是可打印 ASCII：「{}」", ascii),
+                    format!("APNG {}正好是可打印 ASCII：「{}」", unit, text),
                 )
                 .detail(
                     "APNG 每帧的显示时长放在 fcTL 的 delay_num/delay_den 里，改它不影响画面。\
-                     这里的延迟分子全部落在可打印 ASCII 区间（32–126），连起来是一句话 —— \
-                     时间本身被当成了隐写通道。APNG Assembler 反汇编后每帧旁边那个 delay=NN/10，\
-                     就是这几个数。",
+                     这里的延迟全部落在可打印 ASCII 区间（32–126），连起来是一句话 —— \
+                     时间本身被当成了隐写通道。注意两种读法都成立：直接读分子，或者读「毫秒」\
+                     （delay_num/delay_den*1000，正常编码器会把 72ms 约分成 9/125）。",
                 )
             } else {
                 Finding::new(
@@ -193,16 +220,19 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
                     },
                 )
                 .ev("不同延迟值", format!("{} 种 / {} 帧", denses, delays.len()));
-            if all_print {
-                f = f.ev("按字符读", ascii.clone());
+            if hit_ascii {
+                f = f.ev("按字符读", format!("{}（{}）", text, unit));
+            }
+            if ms_print && !all_print {
+                f = f.ev("延迟(毫秒)", ms.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" "));
             }
             f = f
                 .act(Action::Command {
                     cmd: format!(
-                        "python -c \"import struct;d=open(r'{0}','rb').read();o=8;ds=[]\nwhile o+12<=len(d):\n n=struct.unpack('>I',d[o:o+4])[0];t=d[o+4:o+8]\n if t==b'fcTL':ds.append(struct.unpack('>H',d[o+28:o+30])[0])\n o+=12+n\nprint(ds);print(''.join(chr(x) for x in ds))\"",
+                        "python -c \"import struct;d=open(r'{0}','rb').read();o=8;ds=[];ms=[]\nwhile o+12<=len(d):\n n=struct.unpack('>I',d[o:o+4])[0];t=d[o+4:o+8]\n if t==b'fcTL':\n  num,den=struct.unpack('>HH',d[o+28:o+32]);ds.append(num);ms.append(round(num*1000/den) if den else num)\n o+=12+n\nprint(ds);print(ms);print(''.join(chr(x) for x in ds if 32<=x<=126));print(''.join(chr(x) for x in ms if 32<=x<=126))\"",
                         ctx.path.display()
                     ),
-                    note: "把每帧延迟分子读出来，并直接按字符拼一遍".into(),
+                    note: "把每帧延迟读出来：分子一组、毫秒一组，各自按字符拼一遍".into(),
                 })
                 .act(Action::Note {
                     text: "要拆帧用 APNG Assembler 的 disassemble（GUI）：每帧变成一个 png + 一个 delay=NN/10 的 txt。"
