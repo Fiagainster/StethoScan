@@ -1,0 +1,108 @@
+[
+  {
+    "file": "ch1.png",
+    "must": ["meta.gps"],
+    "note": "eXIf 里的 GPS 坐标 → 马赛"
+  },
+  {
+    "file": "ch9.png",
+    "must": ["img.stride_hit"],
+    "note": "只读偶数列的 LSB"
+  },
+  {
+    "file": "ch10.jpg",
+    "must": ["jpeg.exif_thumb"],
+    "note": "嵌套缩略图 2 层"
+  },
+  {
+    "file": "ch12.png",
+    "must": ["img.pvd_hit"],
+    "note": "PVD 单通道"
+  },
+  {
+    "file": "ch13.png",
+    "must": ["img.pit_hit"],
+    "note": "PIT 指示通道 G"
+  },
+  {
+    "file": "ch14.zip",
+    "must": ["archive.members_analyzed"],
+    "child": { "name": "ch14.pdf", "must": ["infer.cipher_then_file"] },
+    "note": "假 PDF 头 + 内嵌真 PDF → 前 99314 字节是密文"
+  },
+  {
+    "file": "ch15.jpg",
+    "must": ["jpeg.com_padding"],
+    "note": "COM 段 base64 padding 冗余位"
+  },
+  {
+    "file": "ch16.jpg",
+    "must": ["file.trailing"],
+    "note": "尾随 4.1 MB ZIP"
+  },
+  {
+    "file": "ch17.7z",
+    "must": ["archive.members_analyzed"],
+    "child": { "name": "chunkit.png", "must": ["png.chunk_order"] },
+    "note": "7z 下钻 + IDAT 重排"
+  },
+  {
+    "file": "ch18.zip",
+    "must": ["archive.members_analyzed"],
+    "child": { "name": "ch18.png", "must": ["img.printer_dots"] },
+    "note": "打印机隐形黄点（MIC）"
+  },
+  {
+    "file": "ch19.txt",
+    "must": ["text.trailing_space"],
+    "forbid": [],
+    "note": "Whitespace 程序"
+  },
+  {
+    "file": "ch21.apng",
+    "must": ["png.apng_delay_ascii"],
+    "forbid": [],
+    "note": "APNG 帧延迟 = ASCII"
+  },
+  {
+    "file": "ch22.zip",
+    "must": ["archive.members_analyzed"],
+    "child": { "name": "innocent.bin", "must": ["bin.instruction_stego"] },
+    "note": "ELF 指令级隐写方向"
+  },
+  {
+    "file": "ch23.zip",
+    "must": ["archive.members_analyzed"],
+    "note": "plainsight：只下钻，不给算法（必须外部工具）"
+  },
+  {
+    "file": "ch26.png",
+    "must": ["img.emd_hit"],
+    "note": "EMD n=2"
+  },
+  {
+    "file": "ch3.wav",
+    "must": ["file.type_mismatch"],
+    "note": "假 WAV（真 MP3）+ 音频四件事"
+  },
+  {
+    "file": "ch5.zip",
+    "must": ["archive.members_analyzed"],
+    "note": "广告图上的点：人眼题"
+  },
+  {
+    "file": "ch7.wav",
+    "must": ["audio.manual_checks"],
+    "note": "频谱写字"
+  },
+  {
+    "file": "data.txt",
+    "must": ["text.field_anomaly"],
+    "note": "4 字符 → 2 字节的 id 列"
+  },
+  {
+    "file": "MISC-神奇的二维码-BitcoinPay.png",
+    "must": ["file.trailing"],
+    "note": "尾随 4 段 RAR5"
+  }
+]

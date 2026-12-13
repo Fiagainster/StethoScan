@@ -1,0 +1,12 @@
+[package]
+name = "stethoscan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "stethoscan-cli"
+path = "src/main.rs"
+
+[dependencies]
+stetho-core = { path = "../stetho-core" }

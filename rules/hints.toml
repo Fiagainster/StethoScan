@@ -1,0 +1,34 @@
+# ── StethoScan 文案覆盖表 ──────────────────────────────────
+# 这张表默认全部注释掉：不写就用探针自带的文案，写了就按 id 覆盖。
+# 好处是改一句话不用重新编译，也不用动 Rust。
+#
+# 文件放哪：和 probes.toml 同一个搜索顺序（见 probes.toml 头部）。
+#
+# 键 = finding 的稳定 id。怎么找：`stethoscan-cli 文件 --json out.json`，
+# 看输出里的 findings[].id。id 是稳定契约，不会跟着文案变。
+#
+# 每个 id 支持四个键：
+#   title         覆盖标题
+#   detail        覆盖说明正文
+#   actions       命令数组，非空时替换原有动作（Launch/Steps 之类也会被换掉）
+#   keep_actions  true = 保留原有动作，把 actions 追加在后面
+#
+# ⚠ actions 里的 {file} 不会被替换成你的文件路径——这是有意为之：
+#   命令由你自己确认后再跑，程序不代劳。
+# ──────────────────────────────────────────────────────────
+
+# 例：把一个命令换成自己喜欢的写法
+# [file.trailing]
+# title = "文件尾巴上还挂了东西"
+# detail = "正文结束后还有 N 字节不属于这个格式。先切出来再判断是什么。"
+# actions = ["tail -c +OFFSET \"文件\" > tail.bin"]
+# keep_actions = true
+
+# 例：只说结论、不给命令（actions = [] 会清空动作）
+# [img.lsb_chisq]
+# detail = "位平面统计不平，可能有 LSB 嵌入；先用 StegSolve 翻一遍平面再下结论。"
+# actions = []
+
+# 例：只改标题，其余照旧
+# [archive.encrypted]
+# title = "有 N 个文件加密"

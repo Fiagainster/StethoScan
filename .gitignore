@@ -1,0 +1,18 @@
+# 构建产物
+/target/
+/dist/
+
+# 评测语料（题目附件，不随仓库分发）
+bench/rootme/members/
+bench/rootme/baseline/
+bench/case_bitcoinpay/seg/
+bench/case_bitcoinpay/s1/
+bench/case_bitcoinpay/s2/
+bench/case_bitcoinpay/s3/
+bench/case_bitcoinpay/s4b/
+bench/case_bitcoinpay/18394.rar
+
+# 本地草稿
+.workbuddy/
+*.tmp
+*.bak

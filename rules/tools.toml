@@ -1,0 +1,152 @@
+# ── StethoScan 外部工具注册表 ──────────────────────────────
+# 程序不捆绑、不下载任何工具。这里只回答一个问题：本机有没有装。
+# 有 → 界面上给一个「启动」按钮；没有 → 只提示名字和官网，不代劳。
+#
+# 怎么改：
+#   paths  候选路径，从上往下试。绝对路径写全；只写命令名（如 exiftool）会去 PATH 找。
+#          注意 python：PATH 里那个可能不是装了 Pillow 的那个，脚本类工具直接写解释器全路径。
+#   cmd    启动模板。{self} 换成解析到的可执行文件，{file} 换成待分析文件，
+#          {outdir} 换成输出目录。第一条必须能被 CreateProcess 直接执行。
+#   probe  自检命令，填了才能在设置里「测试」。{self}=可执行文件，{cmd0}=cmd 第一项。
+#          GUI 类程序（Audacity/HxD）不要填，
+#          否则一点测试就弹窗。留空只校验文件存在。
+#   site   官网，界面上「安装方法」指向这里。
+#   note   一句话说明这个工具用来干嘛。
+#
+# 文件放哪（按优先级）：
+#   1. 环境变量 STETHOSCAN_RULES 指向的路径
+#   2. exe 同目录 rules/tools.toml          ← 推荐
+#   3. exe 上一级 rules/tools.toml
+#   4. 当前工作目录 rules/tools.toml
+#   5. %APPDATA%\StethoScan\tools.toml
+#   6. 编译进程序的这份默认表
+#
+# 下面 paths 里的 D:/SecurityTools/... 只是示例，按自己的机器改；
+# 也可以用程序里的「设置」面板点「浏览」自动写回。
+# ────────────────────────────────────────────────────────
+
+[[tools]]
+id = "stegsolve"
+name = "StegSolve"
+paths = ["D:/SecurityTools/StegSolve-1.4.jar", "StegSolve-1.4.jar", "C:/Tools/StegSolve-1.4.jar"]
+cmd = ["java", "-jar", "D:/SecurityTools/StegSolve-1.4.jar", "{file}"]
+probe = ["java", "-version"]
+site = "https://github.com/Giotino/stegsolve"
+note = "位平面肉眼扫描、Data Extract、Frame Browser"
+
+[[tools]]
+id = "binwalk"
+name = "binwalk v3"
+paths = ["D:/SecurityTools/binwalk/binwalk.exe", "C:/Tools/binwalk/binwalk.exe", "binwalk"]
+cmd = ["{self}", "-e", "-C", "{outdir}", "{file}"]
+probe = ["{self}", "--help"]
+site = "https://github.com/ReFirmLabs/binwalk"
+note = "内嵌文件签名扫描与递归提取"
+
+[[tools]]
+id = "exiftool"
+name = "ExifTool"
+paths = ["exiftool", "C:/Tools/exiftool/exiftool.exe", "D:/System/exiftool-13.64_64/exiftool.exe"]
+cmd = ["{self}", "-a", "-u", "-g1", "{file}"]
+probe = ["{self}", "-ver"]
+site = "https://exiftool.org"
+note = "完整元数据；抽缩略图用 -b -ThumbnailImage"
+
+[[tools]]
+id = "7z"
+name = "7-Zip"
+paths = ["7z", "C:/Program Files/7-Zip/7z.exe", "C:/Program Files (x86)/7-Zip/7z.exe"]
+cmd = ["{self}", "l", "{file}"]
+probe = ["{self}"]
+site = "https://www.7-zip.org"
+note = "压缩包结构、伪加密、内嵌条目"
+
+[[tools]]
+id = "steghide"
+name = "StegHide"
+paths = ["steghide", "D:/SecurityTools/steghide/steghide.exe", "C:/Tools/steghide/steghide.exe"]
+cmd = ["{self}", "info", "{file}"]
+probe = ["{self}"]
+site = "https://steghide.sourceforge.net"
+note = "JPEG/BMP/WAV 嵌入检测与提取（需口令）"
+
+[[tools]]
+id = "stegopit"
+name = "stegopit (PIT)"
+paths = ["D:/SecurityTools/stego/stegopit.py", "C:/Tools/stego/stegopit.py"]
+cmd = ["D:/System/Python/python.exe", "D:/SecurityTools/stego/stegopit.py", "-i", "R", "{file}", "-v"]
+probe = ["{cmd0}", "-c", "import PIL;print('Pillow', PIL.__version__)"]
+site = "https://gist.github.com/dhondta/30abb35bb8ee86109d17437b11a1477a"
+note = "像素指示通道算法；指示通道 R/G/B 三个都要试"
+
+[[tools]]
+id = "stegopvd"
+name = "stegopvd (PVD)"
+paths = ["D:/SecurityTools/stego/stegopvd.py", "C:/Tools/stego/stegopvd.py"]
+cmd = ["D:/System/Python/python.exe", "D:/SecurityTools/stego/stegopvd.py", "extract", "{file}", "-c", "R", "-z"]
+probe = ["{cmd0}", "-c", "import PIL;print('Pillow', PIL.__version__)"]
+site = "https://github.com/dhondta"
+note = "像素差值算法；灰度图必须只读单通道"
+
+[[tools]]
+id = "stegolsb"
+name = "stegolsb"
+paths = ["D:/SecurityTools/stego/stegolsb.py", "C:/Tools/stego/stegolsb.py"]
+cmd = ["D:/System/Python/python.exe", "D:/SecurityTools/stego/stegolsb.py", "extract", "{file}"]
+probe = ["{cmd0}", "-c", "import PIL;print('Pillow', PIL.__version__)"]
+site = "https://github.com/dhondta"
+note = "LSB 顺序提取"
+
+[[tools]]
+id = "ffmpeg"
+name = "FFmpeg"
+paths = ["ffmpeg", "C:/ffmpeg/bin/ffmpeg.exe", "D:/System/ffmpeg/bin/ffmpeg.exe"]
+cmd = ["{self}", "-i", "{file}"]
+probe = ["{self}", "-version"]
+site = "https://www.gyan.dev/ffmpeg/builds/"
+note = "视频抽轨、抽帧、转码"
+
+[[tools]]
+id = "audacity"
+name = "Audacity"
+paths = ["C:/Program Files/Audacity 4/bin/Audacity4.exe", "C:/Program Files/Audacity/Audacity.exe", "C:/Program Files (x86)/Audacity/Audacity.exe", "audacity"]
+cmd = ["cmd", "/C", "start", "", "{self}", "{file}"]
+probe = []
+site = "https://www.audacityteam.org/download/"
+note = "频谱图、反向、变速变调"
+
+[[tools]]
+id = "sonicvisualiser"
+name = "Sonic Visualiser"
+paths = ["C:/Program Files/Sonic Visualiser/Sonic Visualiser.exe", "C:/Program Files (x86)/Sonic Visualiser/Sonic Visualiser.exe"]
+cmd = ["cmd", "/C", "start", "", "{self}", "{file}"]
+probe = []
+site = "https://www.sonicvisualiser.org/"
+note = "比 Audacity 更适合看频谱细节"
+
+[[tools]]
+id = "hxd"
+name = "HxD"
+paths = ["C:/Program Files/HxD/HxD.exe", "C:/Program Files (x86)/HxD/HxD.exe", "D:/SecurityTools/HxD.lnk"]
+cmd = ["cmd", "/C", "start", "", "{self}", "{file}"]
+probe = []
+site = "https://mh-nexus.de/en/hxd/"
+note = "十六进制编辑器"
+
+[[tools]]
+id = "die"
+name = "Detect It Easy"
+paths = ["C:/Program Files/Detect It Easy/die.exe", "D:/SecurityTools/Detect It Easy.lnk"]
+cmd = ["cmd", "/C", "start", "", "{self}", "{file}"]
+probe = []
+site = "https://github.com/horsicq/Detect-It-Easy"
+note = "文件类型与壳识别"
+
+[[tools]]
+id = "qrresearch"
+name = "QR Research"
+paths = ["D:/SecurityTools/QR_Research.lnk", "C:/Tools/QR_Research.lnk"]
+cmd = ["cmd", "/C", "start", "", "{self}", "{file}"]
+probe = []
+site = ""
+note = "二维码识别与容错"
