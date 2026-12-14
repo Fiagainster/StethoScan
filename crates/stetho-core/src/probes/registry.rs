@@ -72,6 +72,8 @@ pub const PROBES: &[ProbeSpec] = &[
     ProbeSpec { exts: &["jpg"], gate: Gate::Always, run: adapters::jpeg_dct },
     ProbeSpec { exts: &["gif"], gate: Gate::Always, run: adapters::gif },
     ProbeSpec { exts: &["wav"], gate: Gate::Always, run: adapters::wav },
+    // SilentEye 的 WAV 隐写：直接解出消息
+    ProbeSpec { exts: &["wav"], gate: Gate::Always, run: adapters::silenteye },
     ProbeSpec { exts: &["mp3"], gate: Gate::Always, run: adapters::mp3 },
     ProbeSpec { exts: &["mp4"], gate: Gate::Always, run: adapters::mp4 },
     // MP4 sample 覆盖区间：mdat 里没人引用的那一段（容器宿主/偏移表被改）
@@ -146,6 +148,7 @@ mod adapters {
     plain!(jpeg_dct, probes::jpeg_dct::run);
     plain!(gif, probes::l1_media::run_gif);
     plain!(wav, probes::l1_media::run_wav);
+    plain!(silenteye, probes::silenteye::run);
     plain!(mp3, probes::l1_media::run_mp3);
     plain!(mp4, probes::l1_media::run_mp4);
     plain!(mp4cov, probes::l4_mp4cov::run);

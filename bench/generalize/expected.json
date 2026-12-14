@@ -1,35 +1,145 @@
 [
-  { "file": "lsb_text.png", "must": ["img.lsb_hit0"], "note": "标准 LSB，20 字节级短载荷" },
-  { "file": "emd_n2.png", "must": ["img.emd_hit"], "note": "EMD n=2，自造样本" },
-  { "file": "emd_n3.png", "must": ["img.emd_hit"], "note": "EMD n=3，自造样本" },
-  { "file": "apng_hello.png", "must": ["png.apng_delay_ascii"], "note": "APNG 延迟（毫秒口径）" },
-  { "file": "exif_gps.jpg", "must": ["meta.gps"], "note": "EXIF GPS，exiftool 写入" },
-  { "file": "fields.csv", "must": ["text.field_anomaly"], "note": "id 列 AA99、50 种 / 3000 行" },
-  { "file": "tail_zip.png", "must": ["file.trailing"], "note": "PNG 后挂真实 ZIP" },
-  { "file": "whitespace.txt", "must": ["text.trailing_space"], "note": "行尾空白，bit 不整除 8" },
+  {
+    "file": "lsb_text.png",
+    "must": [
+      "img.lsb_hit0"
+    ],
+    "note": "标准 LSB，20 字节级短载荷"
+  },
+  {
+    "file": "emd_n2.png",
+    "must": [
+      "img.emd_hit"
+    ],
+    "note": "EMD n=2，自造样本"
+  },
+  {
+    "file": "emd_n3.png",
+    "must": [
+      "img.emd_hit"
+    ],
+    "note": "EMD n=3，自造样本"
+  },
+  {
+    "file": "apng_hello.png",
+    "must": [
+      "png.apng_delay_ascii"
+    ],
+    "note": "APNG 延迟（毫秒口径）"
+  },
+  {
+    "file": "exif_gps.jpg",
+    "must": [
+      "meta.gps"
+    ],
+    "note": "EXIF GPS，exiftool 写入"
+  },
+  {
+    "file": "fields.csv",
+    "must": [
+      "text.field_anomaly"
+    ],
+    "note": "id 列 AA99、50 种 / 3000 行"
+  },
+  {
+    "file": "tail_zip.png",
+    "must": [
+      "file.trailing"
+    ],
+    "note": "PNG 后挂真实 ZIP"
+  },
+  {
+    "file": "whitespace.txt",
+    "must": [
+      "text.trailing_space"
+    ],
+    "note": "行尾空白，bit 不整除 8"
+  },
   {
     "file": "neg_photo.jpg",
-    "forbid": ["img.lsb_hit0", "img.pit_hit", "img.pvd_hit", "img.emd_hit", "img.printer_dots", "img.anomaly_lsb_parity", "img.anomaly_even_only"],
+    "forbid": [
+      "img.lsb_hit0",
+      "img.pit_hit",
+      "img.pvd_hit",
+      "img.emd_hit",
+      "img.printer_dots",
+      "img.anomaly_lsb_parity",
+      "img.anomaly_even_only"
+    ],
     "note": "干净照片：不许报算法/异常"
   },
   {
     "file": "neg_clean.png",
-    "forbid": ["img.lsb_hit0", "img.pit_hit", "img.pvd_hit", "img.emd_hit", "img.printer_dots", "img.anomaly_lsb_parity", "img.anomaly_even_only"],
+    "forbid": [
+      "img.lsb_hit0",
+      "img.pit_hit",
+      "img.pvd_hit",
+      "img.emd_hit",
+      "img.printer_dots",
+      "img.anomaly_lsb_parity",
+      "img.anomaly_even_only"
+    ],
     "note": "干净 PNG"
   },
   {
     "file": "neg_doc.docx",
-    "forbid": ["file.embedded_sig", "text.field_anomaly"],
+    "forbid": [
+      "file.embedded_sig",
+      "text.field_anomaly"
+    ],
     "note": "DOCX：条目不算内嵌签名"
   },
   {
     "file": "neg_random.bin",
-    "forbid": ["img.lsb_hit0", "text.field_anomaly", "file.embedded_sig"],
+    "forbid": [
+      "img.lsb_hit0",
+      "text.field_anomaly",
+      "file.embedded_sig"
+    ],
     "note": "随机二进制"
   },
-  { "file": "jpeg_jsteg.jpg", "must": ["jpeg.dct_chisq"], "note": "构造的 JSteg 系数 LSB 替换" },
-  { "file": "jpeg_natural.jpg", "forbid": ["jpeg.dct_chisq", "jpeg.dct_chisq_weak"], "note": "同结构但系数自然" },
-  { "file": "morse.wav", "must": ["audio.morse"], "note": "摩斯 SOS TEST" },
-  { "file": "dtmf.wav", "must": ["audio.dtmf"], "note": "DTMF 1234567890" },
-  { "file": "neg_tone.wav", "forbid": ["audio.morse", "audio.dtmf"], "note": "单音负例" }
+  {
+    "file": "jpeg_jsteg.jpg",
+    "must": [
+      "jpeg.dct_chisq"
+    ],
+    "note": "构造的 JSteg 系数 LSB 替换"
+  },
+  {
+    "file": "jpeg_natural.jpg",
+    "forbid": [
+      "jpeg.dct_chisq",
+      "jpeg.dct_chisq_weak"
+    ],
+    "note": "同结构但系数自然"
+  },
+  {
+    "file": "morse.wav",
+    "must": [
+      "audio.morse"
+    ],
+    "note": "摩斯 SOS TEST"
+  },
+  {
+    "file": "dtmf.wav",
+    "must": [
+      "audio.dtmf"
+    ],
+    "note": "DTMF 1234567890"
+  },
+  {
+    "file": "neg_tone.wav",
+    "forbid": [
+      "audio.morse",
+      "audio.dtmf"
+    ],
+    "note": "单音负例"
+  },
+  {
+    "file": "silenteye.wav",
+    "must": [
+      "audio.silenteye"
+    ],
+    "note": "SilentEye normal 预设（自造）"
+  }
 ]

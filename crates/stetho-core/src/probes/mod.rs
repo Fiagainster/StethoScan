@@ -21,3 +21,4 @@ pub mod meta;
 pub mod parse;
 pub mod printer;
 pub mod registry;
+pub mod silenteye;

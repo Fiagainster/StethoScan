@@ -186,6 +186,7 @@ def main():
     make_wav(os.path.join(OUT, "morse.wav"), morse_samples("SOS TEST", 8000), 8000)
     make_wav(os.path.join(OUT, "dtmf.wav"), dtmf_samples("1234567890", 8000), 8000)
     make_wav(os.path.join(OUT, "neg_tone.wav"), sine(440.0, 1500.0, 8000, 0.5), 8000)
+    make_silenteye(os.path.join(OUT, "silenteye.wav"), "flag{silenteye_sample}")
 
 
 def sine(freq, ms, sr, amp=0.5):
@@ -262,6 +263,60 @@ def dtmf_samples(digits, sr):
         ]
         out += silence(40, sr)
     return out
+
+
+def make_silenteye(path, message, sr=8000, seconds=6.0, bits=3, channels=2):
+    """按 SilentEye 0.4 的 WAV 算法造一个载密样本（normal 预设：3bit × 2 声道、头在尾）。
+
+    关键点：它按「字节交换」读写，所以 16 位 little-endian 文件里，数据实际落在
+    每个采样的高字节低 3 位。载荷是 qCompress：4 字节大端原始长度 + zlib。
+    """
+    import struct
+    import zlib
+
+    data = b"2" + message.encode("utf-8")  # Data 格式 2 = UTF8
+    comp = zlib.compress(data)
+    payload = len(data).to_bytes(4, "big") + comp
+    nf = int(sr * seconds)
+    # 底噪 + 两个正弦，像一段音乐
+    frames = []
+    for i in range(nf):
+        t = i / sr
+        v = 0.35 * math.sin(2 * math.pi * 440 * t) + 0.2 * math.sin(2 * math.pi * 660 * t)
+        s = int(v * 32767)
+        frames.append([s & 0xFFFF] * channels)
+
+    mask = (1 << bits) - 1
+
+    def write_bits(idx, raw):
+        bit_i = 0
+        for i in idx:
+            for c in range(channels):
+                v = 0
+                for k in range(bits):
+                    bit = (raw[bit_i // 8] >> (bit_i % 8)) & 1 if bit_i // 8 < len(raw) else 0
+                    v |= bit << k
+                    bit_i += 1
+                # 高字节低 bits 位 = 数据（对应 SilentEye 的字节交换）
+                hi = (frames[i][c] >> 8) & 0xFF
+                hi = (hi & ~mask) | (v & mask)
+                frames[i][c] = (frames[i][c] & 0xFF) | (hi << 8)
+
+    hdr_frames = (32 + channels * bits - 1) // (channels * bits)
+    write_bits(range(nf - hdr_frames, nf), len(payload).to_bytes(4, "little"))
+    need = (len(payload) * 8 + channels * bits - 1) // (channels * bits)
+    step = nf // need
+    write_bits([k * step for k in range(need)], payload)
+
+    pcm = b"".join(struct.pack("<H", f) for row in frames for f in row)
+    with open(path, "wb") as f:
+        f.write(b"RIFF")
+        f.write(struct.pack("<I", 36 + len(pcm)))
+        f.write(b"WAVEfmt ")
+        f.write(struct.pack("<IHHIIHH", 16, 1, channels, sr, sr * channels * 2, channels * 2, 16))
+        f.write(b"data")
+        f.write(struct.pack("<I", len(pcm)))
+        f.write(pcm)
 
 
 if __name__ == "__main__":

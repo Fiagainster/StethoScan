@@ -313,17 +313,25 @@ pub fn decode_dtmf(m: &Mono) -> Option<(String, usize)> {
     if win < 64 || hop < 32 || m.data.len() < win {
         return None;
     }
-    let mut digits = String::new();
-    let mut last = '\0';
-    let mut same_run = 0usize;
+    // 事件：起始时间、持续时长、数字。一次「按键」至少 60 ms，太短的不算。
+    let mut events: Vec<(f64, f64, char)> = Vec::new();
+    let mut run_digit = '\0';
+    let mut run_start = 0.0f64;
+    let mut run_frames = 0usize;
     let mut tones = 0usize;
     let mut i = 0usize;
+    let flush = |events: &mut Vec<(f64, f64, char)>, d: char, st: f64, n: usize| {
+        if d != '\0' && n >= 3 {
+            events.push((st, n as f64 * hop as f64 / m.sr as f64, d));
+        }
+    };
     while i + win <= m.data.len() {
         let frame = &m.data[i..i + win];
         let total: f64 = frame.iter().map(|v| (*v as f64) * (*v as f64)).sum::<f64>() / win as f64;
         if total < 1e-6 {
-            last = '\0';
-            same_run = 0;
+            flush(&mut events, run_digit, run_start, run_frames);
+            run_digit = '\0';
+            run_frames = 0;
             i += hop;
             continue;
         }
@@ -343,8 +351,6 @@ pub fn decode_dtmf(m: &Mono) -> Option<(String, usize)> {
             .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
             .map(|(i, v)| (i, *v))
             .unwrap();
-        // 纯度：最强的行/列要占该组能量的绝大部分，且两路幅度相当。
-        // 语音里也有 700~1600 Hz 的能量，但不会长期停在这 8 个频点上。
         let pure = re > sum_rows * 0.55
             && ce > sum_cols * 0.55
             && (re + ce) > (sum_rows + sum_cols) * 0.75
@@ -357,25 +363,51 @@ pub fn decode_dtmf(m: &Mono) -> Option<(String, usize)> {
                 (2, 0) => '7', (2, 1) => '8', (2, 2) => '9', (2, 3) => 'C',
                 (3, 0) => '*', (3, 1) => '0', (3, 2) => '#', _ => 'D',
             };
-            if digit == last {
-                same_run += 1;
+            if digit == run_digit {
+                run_frames += 1;
             } else {
-                last = digit;
-                same_run = 1;
+                flush(&mut events, run_digit, run_start, run_frames);
+                run_digit = digit;
+                run_start = i as f64 / m.sr as f64;
+                run_frames = 1;
             }
             tones += 1;
-            // 连续两帧（>=40ms）才算一个数字，单帧的巧合不算
-            if same_run == 2 {
-                digits.push(digit);
-            }
         } else {
-            last = '\0';
-            same_run = 0;
+            flush(&mut events, run_digit, run_start, run_frames);
+            run_digit = '\0';
+            run_frames = 0;
         }
         i += hop;
     }
-    if digits.len() >= 6 {
-        Some((digits, tones))
+    flush(&mut events, run_digit, run_start, run_frames);
+    if events.is_empty() {
+        return None;
+    }
+    // 真 DTMF 是「一次拨号」：6~20 个键、整段不超过 6 秒、中间间隔不超过 0.5 秒。
+    // 音乐里也会零星命中这 8 个频点，但它们是散在几分钟里的，凑不成一段拨号。
+    events.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    let mut best: Vec<char> = Vec::new();
+    let mut cur: Vec<(f64, f64, char)> = Vec::new();
+    let mut close = |cur: &mut Vec<(f64, f64, char)>, best: &mut Vec<char>| {
+        if (6..=20).contains(&cur.len()) {
+            let span = cur.last().unwrap().0 - cur.first().unwrap().0;
+            if span <= 6.0 && cur.len() > best.len() {
+                *best = cur.iter().map(|e| e.2).collect();
+            }
+        }
+        cur.clear();
+    };
+    for ev in events {
+        if let Some(last) = cur.last() {
+            if ev.0 - (last.0 + last.1) > 0.5 {
+                close(&mut cur, &mut best);
+            }
+        }
+        cur.push(ev);
+    }
+    close(&mut cur, &mut best);
+    if best.len() >= 6 {
+        Some((best.into_iter().collect(), tones))
     } else {
         None
     }

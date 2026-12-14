@@ -201,6 +201,15 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
         .into_iter()
         .filter(|(o, _, _)| *o != 0 && *o < cut)
         .filter(|(o, name, _)| !(zip_locals.contains(o) && matches!(*name, "ZIP" | "ZIP(spanned)")))
+        // 音频/随机数据里 FF D8 FF E0 很容易凑出来：JPEG 必须能看到 JFIF/Exif 标记才算数
+        .filter(|(o, name, _)| {
+            if !name.starts_with("JPEG") {
+                return true;
+            }
+            let end = (*o + 48).min(d.len());
+            let win = &d[*o..end];
+            win.windows(4).any(|w| w == b"JFIF") || win.windows(4).any(|w| w == b"Exif")
+        })
         .collect();
     emb.truncate(24);
     if !emb.is_empty() {
