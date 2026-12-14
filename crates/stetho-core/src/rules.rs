@@ -120,7 +120,7 @@ pub struct ScanT {
 
 impl Default for ScanT {
     fn default() -> Self {
-        Self { probe: 192 }
+        Self { probe: 4096 }
     }
 }
 

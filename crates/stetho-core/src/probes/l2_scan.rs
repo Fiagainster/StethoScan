@@ -65,23 +65,143 @@ fn classify(b: &[u8]) -> Option<Kind> {
             return Some(Kind::Magic(name));
         }
     }
-    // 文本判定：看「可打印前缀」有多长。
-    // 短前缀（长度前缀型载荷，如 "16:TFdmMDdyc01iaUE2" 后面紧跟密文）也要能认出来，
-    // 但要求前缀之后紧接 0x00 / 0xFF 填充，避免随机比特凑出十几个可打印字节就误报。
-    // 门槛 20：随机字节里连续 20 个可打印的概率约 1e-6，24 字节的短口令能过。
-    let mut run = 0usize;
-    while run < b.len() && util::is_printable(b[run]) {
-        run += 1;
+    // base64 判定：zsteg 那类载荷常常是「几个字节头 + base64 + 填充」，整段可打印
+    // 但混着填充字符。先按 base64 字符集切段、在第一个 '=' 处截断，再验信息量。
+    if b64_evidence(b) {
+        return Some(Kind::Text);
     }
-    if run >= 12 {
-        let letters = b[..run].iter().filter(|c| c.is_ascii_alphabetic()).count();
-        let uniq = b[..run].iter().collect::<std::collections::HashSet<_>>().len();
-        let padded = run >= b.len() || b[run] == 0x00 || b[run] == 0xFF;
-        if letters >= 8 && uniq >= 6 && (run >= 20 || padded) {
-            return Some(Kind::Text);
+
+    // 文本判定：在窗口里找**最长的可打印段**，而不是只从第 0 字节往后数。
+    // 载荷常常带一个前缀：4 字节长度、`45:` 这种 ASCII 长度，或者干脆是别的头。
+    // 只看开头会把这类「数据从第 N 字节才开始」的样本全漏掉（zsteg 能扫出来我们却不行，就是这里）。
+    // 门槛 20：随机字节里连续 20 个可打印的概率约 1e-6，4 KB 窗口也扛得住。
+    let mut best: Option<(usize, usize)> = None;
+    let mut i = 0usize;
+    while i < b.len() {
+        if util::is_printable(b[i]) {
+            let start = i;
+            while i < b.len() && util::is_printable(b[i]) {
+                i += 1;
+            }
+            let len = i - start;
+            if len >= 12 && best.map(|(_, l)| len > l).unwrap_or(true) {
+                best = Some((start, len));
+            }
+        } else {
+            i += 1;
         }
     }
+    let (start, run) = best?;
+    let seg = &b[start..start + run];
+    // 光「可打印」太松：错位的位流里常能凑出 f3f#&3666b&vf66# 这种满是符号的伪文本。
+    // 真正的载荷要么是 base64（字母数字 + / =），要么是带空格的自然语言/路径。
+    let b64ish = seg
+        .iter()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'='));
+    let flaglike = seg.windows(4).any(|w| w.eq_ignore_ascii_case(b"flag"));
+    let has_space = seg.iter().any(|c| c.is_ascii_whitespace());
+    let punct: std::collections::HashSet<u8> = seg
+        .iter()
+        .copied()
+        .filter(|c| !c.is_ascii_alphanumeric() && !c.is_ascii_whitespace())
+        .collect();
+    if !b64ish && !flaglike && !has_space && punct.len() > 2 {
+        return None;
+    }
+    let alnum = seg.iter().filter(|c| c.is_ascii_alphanumeric()).count();
+    if alnum * 2 < seg.len() {
+        // 一堆破折号/点号里夹几个字母，不是文本
+        return None;
+    }
+    let letters = seg.iter().filter(|c| c.is_ascii_alphabetic()).count();
+    let uniq = seg.iter().collect::<std::collections::HashSet<_>>().len();
+    let after = start + run;
+    let padded = after >= b.len() || b[after] == 0x00 || b[after] == 0xFF;
+    // 单色块会读出 UUUUUUUU / 00000000 这种「可打印但没信息」的长串：
+    // 真文本/密文至少有四分之一的字符是不同字节。
+    let diverse = uniq >= 8 && uniq * 4 >= run;
+    if letters >= 8 && diverse && (run >= 20 || padded) {
+        return Some(Kind::Text);
+    }
     None
+}
+
+/// 窗口里是否存在一段像 base64 的内容（字母数字 + / =，含足够的字符多样性）
+fn b64_evidence(b: &[u8]) -> bool {
+    let is_b64 = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=');
+    let mut i = 0usize;
+    while i < b.len() {
+        if !is_b64(b[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && is_b64(b[i]) {
+            i += 1;
+        }
+        let mut seg = &b[start..i];
+        if let Some(p) = seg.iter().position(|&c| c == b'=') {
+            // '=' 之后是填充或噪声，截到最多两个 '='
+            let end = (p + 3).min(seg.len());
+            seg = &b[start..start + end];
+        }
+        if seg.len() >= 16 {
+            let letters = seg.iter().filter(|c| c.is_ascii_alphabetic()).count();
+            let uniq = seg.iter().collect::<std::collections::HashSet<_>>().len();
+            if letters >= 8 && uniq >= 8 && uniq * 4 >= seg.len() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    #[test]
+    fn text_after_a_binary_prefix_is_recognized() {
+        // 4 字节长度头 + base64：载荷从第 4 个字节才开始
+        let mut b = vec![0u8, 0, 0, 48];
+        b.extend_from_slice(b"TGl0Q1RGe2xzYl8xc19mdW5fdzF0aF9iNHMzXzY0");
+        assert_eq!(classify(&b), Some(Kind::Text));
+    }
+
+    #[test]
+    fn base64_with_filler_is_text() {
+        let mut b = b"...".to_vec();
+        b.extend_from_slice(b"TGl0Q1RGe2xzYl8xc19mdW5fdzF0aF9iNHMzXzY0fQ==");
+        b.extend_from_slice(b"UUUUUUUUUUUUUUUUUUUU");
+        assert_eq!(classify(&b), Some(Kind::Text));
+    }
+
+    #[test]
+    fn repeated_char_run_is_not_text() {
+        let mut b = b"..".to_vec();
+        b.extend_from_slice(b"UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU");
+        assert_eq!(classify(&b), None);
+    }
+
+    #[test]
+    fn symbol_noise_is_not_text() {
+        // 错位位流里凑出的伪文本：满是符号、没有空格
+        let mut b = b"..".to_vec();
+        b.extend_from_slice(b"f3f#&3666b&vf66#f3&vf6vc66fbrgrg\"\"\"\"..");
+        assert_eq!(classify(&b), None);
+    }
+
+    #[test]
+    fn random_window_has_no_text_claim() {
+        let mut b = vec![0u8; 4096];
+        let mut s = 12345u32;
+        for x in b.iter_mut() {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            *x = (s >> 24) as u8;
+        }
+        // 随机数据里最长可打印段通常 5~8 字节，不该被当成文本
+        assert_eq!(classify(&b), None);
+    }
 }
 
 // ---------------- 通用比特流读取 ----------------
@@ -262,7 +382,10 @@ pub fn run(ctx: &FileCtx) -> (Vec<Finding>, Vec<Exclusion>) {
     if !hits.is_empty() {
         hits.sort_by_key(|h| (h.plane, h.chans.len(), h.sx));
         hits.dedup_by(|a, b| a.plane == b.plane && a.chans == b.chans && a.kind.label() == b.kind.label());
-        for (i, h) in hits.iter().take(3).enumerate() {
+        // 只报第一组。位平面扫描的错位组合很容易在别处凑出「像文本」的片段，
+        // 三条并列反而让真正的嵌入参数被噪声淹没。
+        let extra = hits.len().saturating_sub(1);
+        for (i, h) in hits.iter().take(1).enumerate() {
             let mut f = Finding::new(
                 &format!("img.lsb_hit{}", i),
                 "L2",
@@ -297,10 +420,17 @@ pub fn run(ctx: &FileCtx) -> (Vec<Finding>, Vec<Exclusion>) {
                     ],
                 })
                 .act(Action::Note {
-                    text: format!(
-                        "等价 Python：逐像素取 {} 的第 {} 位，拼成字节。",
-                        h.chans, h.plane
-                    ),
+                    text: if extra > 0 {
+                        format!(
+                            "等价 Python：逐像素取 {} 的第 {} 位，拼成字节。另有 {} 组也读出可打印内容（多为错位噪声），已省略。",
+                            h.chans, h.plane, extra
+                        )
+                    } else {
+                        format!(
+                            "等价 Python：逐像素取 {} 的第 {} 位，拼成字节。",
+                            h.chans, h.plane
+                        )
+                    },
                 });
             out.push(f);
         }
@@ -308,7 +438,7 @@ pub fn run(ctx: &FileCtx) -> (Vec<Finding>, Vec<Exclusion>) {
         excl.push(Exclusion::new(
             "标准 LSB（384 种组合）",
             format!(
-                "8 位平面 × 12 通道序 × 2 位序 × 行/列 = 384 组，前 {} 字节均无文件头、无成串可打印字符",
+                "8 位平面 × 12 通道序 × 2 位序 × 行/列 = 384 组，{} 字节窗口内均无文件头、无成串可打印字符",
                 probe_len()
             ),
         ));

@@ -187,6 +187,7 @@ def main():
     make_wav(os.path.join(OUT, "dtmf.wav"), dtmf_samples("1234567890", 8000), 8000)
     make_wav(os.path.join(OUT, "neg_tone.wav"), sine(440.0, 1500.0, 8000, 0.5), 8000)
     make_silenteye(os.path.join(OUT, "silenteye.wav"), "flag{silenteye_sample}")
+    make_lsb_offset(os.path.join(OUT, "lsb_offset.png"), "flag{lsb_after_header}")
 
 
 def sine(freq, ms, sr, amp=0.5):
@@ -263,6 +264,44 @@ def dtmf_samples(digits, sr):
         ]
         out += silence(40, sr)
     return out
+
+
+def make_lsb_offset(path, message, w=160, h=160):
+    """R 通道 bit0 藏 base64，载荷前故意放 4 字节长度头 —— 回归「载荷不从第 0 字节开始」。"""
+    import base64
+    import struct
+    import zlib
+
+    payload = len(message).to_bytes(4, "big") + base64.b64encode(message.encode())
+    payload += b"\x00" * 64
+    bits = []
+    for byte in payload:
+        for k in range(7, -1, -1):  # MSB first
+            bits.append((byte >> k) & 1)
+
+    rows = []
+    pi = 0
+    for y in range(h):
+        row = bytearray()
+        for x in range(w):
+            r = (x * 2 + y) % 200 + 20
+            g = (x + y * 2) % 180 + 30
+            b = (x ^ y) % 160 + 40
+            if pi < len(bits):
+                r = (r & 0xFE) | bits[pi]
+                pi += 1
+            row += bytes([r, g, b])
+        rows.append(b"\x00" + bytes(row))  # filter type 0
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
+        f.write(chunk(b"IEND", b""))
 
 
 def make_silenteye(path, message, sr=8000, seconds=6.0, bits=3, channels=2):

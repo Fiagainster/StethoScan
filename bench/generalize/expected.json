@@ -141,5 +141,12 @@
       "audio.silenteye"
     ],
     "note": "SilentEye normal 预设（自造）"
+  },
+  {
+    "file": "lsb_offset.png",
+    "must": [
+      "img.lsb_hit0"
+    ],
+    "note": "R bit0 的 base64，前面带 4 字节长度头（自造）"
   }
 ]
