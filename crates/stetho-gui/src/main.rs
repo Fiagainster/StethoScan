@@ -519,6 +519,11 @@ impl App {
                                     .size(11.5)
                                     .color(T3),
                             );
+                            ui.label(
+                                egui::RichText::new("题面点名了工具（wbStego4 / steghide / outGuess…）就直接用那个工具，本工具不认它们的专有格式。")
+                                    .size(11.0)
+                                    .color(T3),
+                            );
                             ui.add_space(8.0);
                         }
                         for (i, f) in r.findings.iter().enumerate() {

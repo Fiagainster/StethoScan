@@ -259,6 +259,7 @@ fn print_report(r: &stetho_core::model::Report) {
     if r.findings.is_empty() {
         println!("  没有机器能判的形状（结构 / 像素 / 文本三层都跑了）。");
         println!("  建议人工三步：① exiftool -a -u -g1 看元数据 ② 原样看内容本身 ③ 把题面参数当线索");
+        println!("  题面若点名了工具（wbStego4 / steghide / outGuess / OurSecret…），本工具不识别它们的专有格式，直接用那个工具。");
     }
     for (i, f) in r.findings.iter().enumerate() {
         println!();
