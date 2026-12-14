@@ -441,3 +441,54 @@ mod tests {
         assert!(utf8_text_ratio(&s).is_some());
     }
 }
+
+
+/// 标准 base64 解码。允许含空白；非法字符返回 None。
+pub fn b64_decode(s: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+    let mut pad = 0usize;
+    for &c in s {
+        if c.is_ascii_whitespace() {
+            continue;
+        }
+        let v = match c {
+            b'A'..=b'Z' => (c - b'A') as u32,
+            b'a'..=b'z' => (c - b'a') as u32 + 26,
+            b'0'..=b'9' => (c - b'0') as u32 + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => {
+                pad += 1;
+                continue;
+            }
+            _ => return None,
+        };
+        buf = (buf << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    if pad > 2 || bits >= 6 {
+        return None;
+    }
+    Some(out)
+}
+
+/// 看起来是「一整块 base64 文本」：只含字母数字 + / = 和空白，且至少 16 个字符
+pub fn is_base64_text(b: &[u8]) -> bool {
+    let mut n = 0usize;
+    for &c in b {
+        if c.is_ascii_whitespace() {
+            continue;
+        }
+        if !(c.is_ascii_alphanumeric() || c == b'+' || c == b'/' || c == b'=') {
+            return false;
+        }
+        n += 1;
+    }
+    n >= 16 && n % 4 == 0
+}

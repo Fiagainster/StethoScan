@@ -62,6 +62,64 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
         out.push(f);
     }
 
+    // 非标准 chunk 里如果是 base64 文本，直接认出来：这是一段要解的消息，不是「未知块」
+    for c in unknown.iter().take(6) {
+        let typ = String::from_utf8_lossy(&c.typ).to_string();
+        let start = c.off + 8;
+        let end = (start + c.len).min(d.len());
+        if start >= end {
+            continue;
+        }
+        // 自定义块的尾部常带 0x00 填充，先去掉再看是不是 base64
+        let mut end = end;
+        while end > start && (d[end - 1] == 0x00 || d[end - 1] == 0xFF) {
+            end -= 1;
+        }
+        let body = &d[start..end];
+        if !util::is_base64_text(body) {
+            continue;
+        }
+        let Some(dec) = util::b64_decode(body) else { continue };
+        let printable = dec
+            .iter()
+            .filter(|&&x| x == b'\n' || x == b'\r' || x == b'\t' || (0x20..=0x7e).contains(&x))
+            .count();
+        if dec.len() < 8 || printable * 10 < dec.len() * 8 {
+            continue;
+        }
+        let f = Finding::new(
+            "png.chunk_base64",
+            "L1",
+            Bucket::Blindspot,
+            Severity::High,
+            0.92,
+            format!("{} chunk 里是一段 base64，解出来是文本", typ),
+        )
+        .detail(
+            "非标准 chunk 的内容是 base64 文本，不是图片数据。PNG 解码器会跳过它，\
+             常规工具（zsteg / stegsolve / exiftool）也只看标准块，所以它一直躺在这里。",
+        )
+        .ev(
+            format!("{} @ 0x{:X}", typ, c.off),
+            format!("{} 字节", c.len),
+        )
+        .ev(
+            "base64 长度",
+            format!("{} 字符", body.iter().filter(|c| !c.is_ascii_whitespace()).count()),
+        )
+        .ev("解码后", format!("{} 字节文本", dec.len()))
+        .ev("文本预览", util::ascii_preview(&dec, 160))
+        .act(Action::Command {
+            cmd: format!(
+                "python -c \"import struct,base64;d=open(r'{0}','rb').read();i=d.index(b'{1}');n=struct.unpack('>I',d[i-4:i])[0];print(base64.b64decode(d[i+4:i+4+n]).decode())\"",
+                ctx.path.display(),
+                typ
+            ),
+            note: "把这个 chunk 解出来".into(),
+        });
+        out.push(f);
+    }
+
     // CRC 错
     let fctl_bad: Vec<_> = chunks
         .iter()

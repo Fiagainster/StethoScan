@@ -148,5 +148,12 @@
       "img.lsb_hit0"
     ],
     "note": "R bit0 的 base64，前面带 4 字节长度头（自造）"
+  },
+  {
+    "file": "chunk_base64.png",
+    "must": [
+      "png.chunk_base64"
+    ],
+    "note": "自定义 chunk 里放 base64（自造）"
   }
 ]
