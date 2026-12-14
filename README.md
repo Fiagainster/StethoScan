@@ -11,7 +11,7 @@
 - 面向 CTF 与取证练习里「下载到一个文件、不知道从哪下手」的那十几秒。
 
 实测口径：Root-Me 隐写术 24 个考点、20 个可拿到样本的题，工具对其中 **22 个文件级判定项给出 20 个正确方向**，
-误导 0 次、反例集误报 0 次（`bench/rootme/`，可复现）；另有一组 20 个自造样本的泛化自测（`bench/generalize/`）。
+误导 0 次、反例集误报 0 次（`bench/rootme/`，可复现）；另有一组 25 个自造样本的泛化自测（`bench/generalize/`）。
 
 ---
 
@@ -76,7 +76,7 @@ stethoscan-cli.exe --tools --probe         :: 再逐个跑一遍自检（推荐�
 
 ---
 
-## 泛化自测：不只有那 20 个样本
+## 泛化自测：不只有那 25 个样本
 
 `bench/generalize/` 是一组**和 Root-Me 语料无关**的合成样本（脚本生成，可复现）：
 标准 LSB、EMD n=2/3、APNG 毫秒口径、exiftool 写入的 GPS、Whitespace、字段编码、尾随 ZIP，
@@ -86,7 +86,7 @@ stethoscan-cli.exe --tools --probe         :: 再逐个跑一遍自检（推荐�
 pwsh -File bench\generalize\run.ps1
 ```
 
-算法用例故意换尺寸、换文本、换参数（含构造的 JSteg 系数、摩斯、DTMF）；负例要求「一条算法/异常都不许报」。当前 **20 / 20** 通过。
+算法用例故意换尺寸、换文本、换参数（含构造的 JSteg 系数、摩斯、DTMF）；负例要求「一条算法/异常都不许报」。当前 **25 / 25** 通过。
 这一组是专门用来防过拟合的：如果哪天某个阈值只对某道题有效，这里会先红。
 
 ---
@@ -95,10 +95,10 @@ pwsh -File bench\generalize\run.ps1
 
 | 层 | 看什么 | 典型手法 |
 |---|---|---|
-| L0 字节 | 扩展名与实际类型不符、假头、魔数被改、尾随数据、内嵌签名、混合熵；**假头 + 内嵌真文件 → 算出「前 N 字节是裸密文」** | 改后缀、手工拼包、一图一包、Angecryption |
+| L0 字节 | 扩展名与实际类型不符、假头、魔数被改、尾随数据、内嵌签名、混合熵；**假头 + 内嵌真文件 → 算出「前 N 字节是裸密文」**；**字面 flag / PEM 密钥块 / UTF-16LE 文本**（不假设位置，含 IEND 后短尾随） | 改后缀、手工拼包、一图一包、Angecryption、文本直接塞像素/块里 |
 | L0 元数据 | EXIF / IFD（PNG `eXIf`、JPEG APP1、TIFF 共用一套解析）：**GPS 坐标**、Software、时间、注释；嵌套缩略图层数 | 地点题、工具指纹、注释里写口令 |
 | L0 通用兜底 | 内嵌 zlib 流、超大填充区、熵塌陷 | 与格式无关，认不出的容器也照查 |
-| L1 容器 | PNG chunk/CRC/高度不符/tEXt/**APNG 帧延迟**、JPEG COM/EXIF、GIF/WAV/MP3/MP4 结构与尾随、PDF 增量更新与隐形文字、ZIP 伪加密、gzip 尾随 | 结构夹带、嵌套、重排线索、时间轴编码 |
+| L1 容器 | PNG chunk/CRC/高度不符/tEXt/**APNG 帧延迟**、JPEG COM/EXIF、GIF/WAV/MP3/MP4 结构与尾随、PDF 增量更新与隐形文字、ZIP 伪加密、gzip 尾随、**OOXML 隐藏文字（docx `w:vanish`/白字、xlsx 隐藏表/隐藏行列）** | 结构夹带、嵌套、重排线索、时间轴编码 |
 | L1 归档 | ZIP 直接解成员；7z/RAR 调外部 7z。成员逐个分析，加密成员跳过 | 下载下来就是一个包 |
 | L2 像素 | LSB 卡方、位平面一致性、颜色数、标准 LSB 盲扫（384 组）、步长采样、PIT、PVD、**EMD（n=2..4）** | 常规与半常规空域隐写 |
 | L2 频域 | **DCT 系数卡方**（解 baseline JPEG 的量化系数，看 JSteg 类「系数 LSB 被替换」的成对拉平） | 频域隐写，像素层完全看不出 |
@@ -334,6 +334,8 @@ crates/
       printer.rs         打印机隐形点（MIC）
       l5_shapes.rs       形状解码（Multi-Tap / 数字→ASCII / 4 字符→2 字节）
       l5_fields.rs       表格/日志列分布异常
+text_sweep.rs      字面 flag / PEM / UTF-16LE 文本（不假设位置）
+office_hidden.rs   OOXML 隐藏文字：vanish / 白字 / 隐藏表 / 隐藏行列
       l0_file.rs ...     其余各层探针，签名统一成 fn(&FileCtx, &mut Sink)
   stetho-cli/    终端入口
   stetho-gui/    egui 界面

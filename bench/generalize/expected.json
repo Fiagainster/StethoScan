@@ -155,5 +155,40 @@
       "png.chunk_base64"
     ],
     "note": "自定义 chunk 里放 base64（自造）"
+  },
+  {
+    "file": "tail_flag.png",
+    "must": [
+      "text.flag_literal"
+    ],
+    "note": "IEND 后短尾随 flag（自造）"
+  },
+  {
+    "file": "hidden_doc.docx",
+    "must": [
+      "office.hidden_text"
+    ],
+    "note": "docx 隐藏文字 w:vanish（自造）"
+  },
+  {
+    "file": "pem_in_bmp.bmp",
+    "must": [
+      "text.pem_key"
+    ],
+    "note": "BMP 像素里的 PEM 私钥（自造）"
+  },
+  {
+    "file": "hidden_sheet.xlsx",
+    "must": [
+      "office.xlsx_hidden_sheet"
+    ],
+    "note": "xlsx 隐藏工作表（自造）"
+  },
+  {
+    "file": "utf16_flag.bin",
+    "must": [
+      "text.flag_literal"
+    ],
+    "note": "UTF-16LE 里的 flag（自造）"
   }
 ]

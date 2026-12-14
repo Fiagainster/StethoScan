@@ -22,3 +22,5 @@ pub mod parse;
 pub mod printer;
 pub mod registry;
 pub mod silenteye;
+pub mod office_hidden;
+pub mod text_sweep;

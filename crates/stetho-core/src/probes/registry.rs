@@ -91,6 +91,10 @@ pub const PROBES: &[ProbeSpec] = &[
     // 打印机隐形点（MIC）：整页扫描件上的孤立黄点
     ProbeSpec { exts: &[], gate: Gate::Image, run: adapters::printer },
     ProbeSpec { exts: &[], gate: Gate::ImageNoDegrade, run: adapters::scan },
+    // 字面文本 / PEM：不假设位置，也不假设容器
+    ProbeSpec { exts: &[], gate: Gate::Always, run: adapters::text_sweep },
+    // Office 隐藏文字：docx 的 vanish/白字、xlsx 的隐藏表/隐藏行列
+    ProbeSpec { exts: &["zip", "docx", "docm", "xlsx", "xlsm", "xltx", "pptx"], gate: Gate::Always, run: adapters::office_hidden },
     // ── L3 音频 / L4 视频音轨 ──
     ProbeSpec {
         exts: &["wav", "mp3", "mp4", "avi", "mkv", "flac", "ogg", "m4a", "aiff"],
@@ -163,6 +167,8 @@ mod adapters {
     plain!(text, probes::l5_text::run);
     plain!(shapes, probes::l5_shapes::run);
     plain!(fields, probes::l5_fields::run);
+    plain!(text_sweep, probes::text_sweep::run);
+    plain!(office_hidden, probes::office_hidden::run);
 
     /// 还吐否证证据的
     pub fn generic(ctx: &FileCtx, s: &mut Sink) {

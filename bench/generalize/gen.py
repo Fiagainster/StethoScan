@@ -189,6 +189,11 @@ def main():
     make_silenteye(os.path.join(OUT, "silenteye.wav"), "flag{silenteye_sample}")
     make_lsb_offset(os.path.join(OUT, "lsb_offset.png"), "flag{lsb_after_header}")
     make_chunk_base64(os.path.join(OUT, "chunk_base64.png"), "flag{base64_in_custom_chunk}")
+    make_tail_flag(os.path.join(OUT, "tail_flag.png"), "flag{after_iend}")
+    make_hidden_docx(os.path.join(OUT, "hidden_doc.docx"), "flag{hidden_vanish}")
+    make_pem_bmp(os.path.join(OUT, "pem_in_bmp.bmp"))
+    make_hidden_xlsx(os.path.join(OUT, "hidden_sheet.xlsx"))
+    make_utf16_flag(os.path.join(OUT, "utf16_flag.bin"), "flag{utf16_hidden}")
 
 
 def sine(freq, ms, sr, amp=0.5):
@@ -303,6 +308,85 @@ def make_lsb_offset(path, message, w=160, h=160):
         f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
         f.write(chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
         f.write(chunk(b"IEND", b""))
+
+
+def _tiny_png_bytes(w=48, h=48):
+    import struct
+    import zlib
+
+    rows = []
+    for y in range(h):
+        row = bytearray()
+        for x in range(w):
+            row += bytes([x * 5 % 256, y * 5 % 256, (x + y) * 3 % 256])
+        rows.append(b"\x00" + bytes(row))
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9))
+            + chunk(b"IEND", b""))
+
+
+def make_tail_flag(path, message):
+    """IEND 后面直接跟一句 flag（短尾随文本，<32 字节）。"""
+    open(path, "wb").write(_tiny_png_bytes() + b"\r\n" + message.encode() + b"\r\n")
+
+
+def make_hidden_docx(path, message):
+    """最小 docx：一段 w:vanish 隐藏文字。"""
+    import zipfile
+
+    document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:body><w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>' + message + '</w:t></w:r></w:p></w:body></w:document>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr("word/document.xml", document)
+
+
+def make_pem_bmp(path):
+    """24 位 BMP，像素数据里放一段 PEM 私钥文本。"""
+    import struct
+
+    w, h = 16, 16
+    pem = (b"-----BEGIN RSA PRIVATE KEY-----\r\n"
+           b"MIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\r\n"
+           b"-----END RSA PRIVATE KEY-----\r\n")
+    pixels = bytearray(w * h * 3)
+    pixels[:len(pem)] = pem
+    for i in range(len(pem), len(pixels)):
+        pixels[i] = (i * 7) % 256
+    pad = (4 - (w * 3) % 4) % 4
+    raw = bytearray()
+    for y in range(h):
+        raw += pixels[y * w * 3:(y + 1) * w * 3] + b"\x00" * pad
+    with open(path, "wb") as f:
+        f.write(b"BM" + struct.pack("<IHHI", 54 + len(raw), 0, 0, 54))
+        f.write(struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, len(raw), 2835, 2835, 0, 0))
+        f.write(raw)
+
+
+def make_hidden_xlsx(path):
+    """最小 xlsx：workbook 里有一个隐藏工作表。"""
+    import zipfile
+
+    wb = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+          '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/>'
+          '<sheet name="Secret" sheetId="2" state="hidden" r:id="rId2"/></sheets></workbook>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr("xl/workbook.xml", wb)
+
+
+def make_utf16_flag(path, message):
+    """UTF-16LE 文本（模拟 .doc/.xls 正文里的 flag）。"""
+    open(path, "wb").write(b"\x00\x01\x02\x03" + message.encode("utf-16-le") + b"\x00\x00")
 
 
 def make_chunk_base64(path, message, w=48, h=48):

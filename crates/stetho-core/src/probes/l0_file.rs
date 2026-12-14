@@ -121,7 +121,22 @@ pub fn run(ctx: &FileCtx) -> Vec<Finding> {
     let eof_info = parse::real_eof(d);
     let mut trailing_start: Option<usize> = None;
     if let Some((eof, how)) = eof_info {
-        if eof + 32 < d.len() {
+        // 短尾随文本：一两个字节的填充不报，但 8 字节以上、主要可打印的尾巴要报
+        // （题面常见「IEND 后面跟一句 flag{...}」）。
+        let short_tail_text = {
+            let tl = d.len().saturating_sub(eof);
+            tl >= 8
+                && tl < 32
+                && {
+                    let t = &d[eof..];
+                    let p = t
+                        .iter()
+                        .filter(|&&c| (0x20..=0x7e).contains(&c) || c == b'\n' || c == b'\r' || c == b'\t')
+                        .count();
+                    p * 10 >= t.len() * 8
+                }
+        };
+        if eof + 32 < d.len() || short_tail_text {
             let tail_len = d.len() - eof;
             let tail = &d[eof..];
             let head = &d[eof..d.len().min(eof + 16)];

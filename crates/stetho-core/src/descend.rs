@@ -78,6 +78,20 @@ pub fn zip_local_offsets(d: &[u8]) -> Vec<usize> {
     zip_members(d).iter().map(|m| m.local_off).collect()
 }
 
+/// 读 ZIP 里的一个具名成员（供 Office 探针用）
+pub fn zip_read_member(d: &[u8], want: &str) -> Option<Vec<u8>> {
+    let m = zip_members(d).into_iter().find(|m| m.name == want)?;
+    if m.encrypted {
+        return None;
+    }
+    read_member(d, &m)
+}
+
+/// 列出 ZIP 成员名
+pub fn zip_names(d: &[u8]) -> Vec<String> {
+    zip_members(d).into_iter().map(|m| m.name).collect()
+}
+
 /// 名字是否安全（不允许跳出输出目录）
 fn safe_name(name: &str) -> bool {
     if name.is_empty() || name.contains("..") || name.starts_with('/') || name.starts_with('\\') {
